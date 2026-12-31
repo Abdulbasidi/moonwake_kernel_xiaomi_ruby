@@ -577,7 +577,7 @@ int mi_disp_feature_init(void)
 
 	g_disp_feature = df;
 
-	mi_lcm_kobj = kobject_create_and_add("lcm", kernel_kobj);
+	mi_lcm_kobj = kobject_create_and_add("lcm", NULL);
 	if (!mi_lcm_kobj) {
 		DISP_WARN("create /sys/lcm failed\n");
 	} else {
