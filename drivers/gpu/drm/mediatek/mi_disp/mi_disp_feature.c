@@ -18,6 +18,8 @@
 #include <linux/types.h>
 #include <linux/delay.h>
 #include <linux/debugfs.h>
+#include <linux/kobject.h>
+#include <linux/sysfs.h>
 #include <linux/wait.h>
 #include <linux/freezer.h>
 #include <linux/rtc.h>
@@ -43,6 +45,110 @@
 #include "mi_disp_boost.h"
 #endif
 struct disp_feature *g_disp_feature = NULL;
+
+/* vivo nightpearl/lcmctl expects MTK LCM sysfs at /sys/lcm. */
+static struct kobject *mi_lcm_kobj;
+static atomic_t mi_aod_bl_level = ATOMIC_INIT(512);
+static atomic_t mi_bl_level = ATOMIC_INIT(2047);
+
+static ssize_t aod_disp_info_show(struct kobject *kobj,
+				  struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf,
+		"support_full_screen=1 support_video_aod=1 support_1hz=3\n");
+}
+static struct kobj_attribute mi_aod_disp_info_attr =
+	__ATTR_RO(aod_disp_info);
+
+static ssize_t panel_info_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "local_hbm=false\n");
+}
+static struct kobj_attribute mi_panel_info_attr =
+	__ATTR_RO(panel_info);
+
+static ssize_t panel_name_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	/* ruby primary panel (see mi_display panel_info panel_name) */
+	return sysfs_emit(buf, "dsi_m16_42_0d_0a_dsc_vdo\n");
+}
+static struct kobj_attribute mi_panel_name_attr =
+	__ATTR_RO(panel_name);
+
+static ssize_t aod_bl_level_show(struct kobject *kobj,
+				 struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", atomic_read(&mi_aod_bl_level));
+}
+
+static ssize_t aod_bl_level_store(struct kobject *kobj,
+				  struct kobj_attribute *attr, const char *buf,
+				  size_t count)
+{
+	int val, ret;
+
+	ret = kstrtoint(buf, 0, &val);
+	if (ret)
+		return ret;
+	if (val < 0)
+		val = 0;
+	if (val > 4095)
+		val = 4095;
+	atomic_set(&mi_aod_bl_level, val);
+
+	if (g_disp_feature && g_disp_feature->d_display[MI_DISP_PRIMARY].display)
+		mi_dsi_display_set_doze_brightness(
+			g_disp_feature->d_display[MI_DISP_PRIMARY].display, val);
+
+	return count;
+}
+static struct kobj_attribute mi_aod_bl_level_attr =
+	__ATTR(aod_bl_level, 0664, aod_bl_level_show, aod_bl_level_store);
+
+static ssize_t bl_level_show(struct kobject *kobj,
+			     struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", atomic_read(&mi_bl_level));
+}
+
+static ssize_t bl_level_store(struct kobject *kobj,
+			      struct kobj_attribute *attr, const char *buf,
+			      size_t count)
+{
+	int val, ret;
+
+	ret = kstrtoint(buf, 0, &val);
+	if (ret)
+		return ret;
+	if (val < 0)
+		val = 0;
+	if (val > 4095)
+		val = 4095;
+	atomic_set(&mi_bl_level, val);
+
+	if (g_disp_feature && g_disp_feature->d_display[MI_DISP_PRIMARY].display)
+		mi_dsi_display_set_brightness(
+			g_disp_feature->d_display[MI_DISP_PRIMARY].display, val);
+
+	return count;
+}
+static struct kobj_attribute mi_bl_level_attr =
+	__ATTR(bl_level, 0664, bl_level_show, bl_level_store);
+
+static struct attribute *mi_lcm_attrs[] = {
+	&mi_aod_disp_info_attr.attr,
+	&mi_panel_info_attr.attr,
+	&mi_panel_name_attr.attr,
+	&mi_aod_bl_level_attr.attr,
+	&mi_bl_level_attr.attr,
+	NULL,
+};
+
+static const struct attribute_group mi_lcm_attr_group = {
+	.attrs = mi_lcm_attrs,
+};
 
 #ifdef CONFIG_MI_DISP_BRIGTHNESS_CLONE_COOLER
 extern int mi_cooler_brightness_clone_init(struct mtk_dsi *display);
@@ -471,6 +577,18 @@ int mi_disp_feature_init(void)
 
 	g_disp_feature = df;
 
+	mi_lcm_kobj = kobject_create_and_add("lcm", kernel_kobj);
+	if (!mi_lcm_kobj) {
+		DISP_WARN("create /sys/lcm failed\n");
+	} else {
+		ret = sysfs_create_group(mi_lcm_kobj, &mi_lcm_attr_group);
+		if (ret) {
+			DISP_WARN("create /sys/lcm attrs failed: %d\n", ret);
+			kobject_put(mi_lcm_kobj);
+			mi_lcm_kobj = NULL;
+		}
+	}
+
 	pr_debug("mi_disp_feature driver initialized!\n");
 
 	return 0;
@@ -487,6 +605,11 @@ void mi_disp_feature_exit(void)
 {
 	if (!g_disp_feature)
 		return;
+	if (mi_lcm_kobj) {
+		sysfs_remove_group(mi_lcm_kobj, &mi_lcm_attr_group);
+		kobject_put(mi_lcm_kobj);
+		mi_lcm_kobj = NULL;
+	}
 	device_destroy(g_disp_feature->class, g_disp_feature->dev_id);
 	mi_disp_cdev_unregister(g_disp_feature->cdev);
 	kfree(g_disp_feature);
