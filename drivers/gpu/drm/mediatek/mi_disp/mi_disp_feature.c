@@ -608,8 +608,8 @@ static int __init mi_lcm_sysfs_late_init(void)
 		mi_lcm_kobj = NULL;
 		return ret;
 	}
-	sysfs_chmod_file(mi_lcm_kobj, "bl_level", 0666);
-	sysfs_chmod_file(mi_lcm_kobj, "aod_bl_level", 0666);
+	sysfs_chmod_file(mi_lcm_kobj, &mi_bl_level_attr.attr, 0666);
+	sysfs_chmod_file(mi_lcm_kobj, &mi_aod_bl_level_attr.attr, 0666);
 	pr_info("mi_disp: /sys/lcm ready\n");
 	return 0;
 }
