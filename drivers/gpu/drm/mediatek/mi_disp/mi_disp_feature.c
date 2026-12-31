@@ -577,17 +577,8 @@ int mi_disp_feature_init(void)
 
 	g_disp_feature = df;
 
-	mi_lcm_kobj = kobject_create_and_add("lcm", NULL);
-	if (!mi_lcm_kobj) {
-		DISP_WARN("create /sys/lcm failed\n");
-	} else {
-		ret = sysfs_create_group(mi_lcm_kobj, &mi_lcm_attr_group);
-		if (ret) {
-			DISP_WARN("create /sys/lcm attrs failed: %d\n", ret);
-			kobject_put(mi_lcm_kobj);
-			mi_lcm_kobj = NULL;
-		}
-	}
+	/* /sys/lcm is created in late_initcall (mi_lcm_sysfs_late_init)
+	 * to avoid early-boot kobject conflicts/panics. */
 
 	pr_debug("mi_disp_feature driver initialized!\n");
 
@@ -600,6 +591,27 @@ err_free_mem:
 err_exit:
 	return ret;
 }
+
+static int __init mi_lcm_sysfs_late_init(void)
+{
+	int ret;
+
+	mi_lcm_kobj = kobject_create_and_add("lcm", NULL);
+	if (!mi_lcm_kobj) {
+		pr_warn("mi_disp: create /sys/lcm failed\n");
+		return -ENOMEM;
+	}
+	ret = sysfs_create_group(mi_lcm_kobj, &mi_lcm_attr_group);
+	if (ret) {
+		pr_warn("mi_disp: create /sys/lcm attrs failed: %d\n", ret);
+		kobject_put(mi_lcm_kobj);
+		mi_lcm_kobj = NULL;
+		return ret;
+	}
+	pr_info("mi_disp: /sys/lcm ready\n");
+	return 0;
+}
+late_initcall(mi_lcm_sysfs_late_init);
 
 void mi_disp_feature_exit(void)
 {
