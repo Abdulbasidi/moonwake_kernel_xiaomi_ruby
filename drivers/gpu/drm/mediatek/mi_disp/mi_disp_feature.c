@@ -105,7 +105,7 @@ static ssize_t aod_bl_level_store(struct kobject *kobj,
 	return count;
 }
 static struct kobj_attribute mi_aod_bl_level_attr =
-	__ATTR(aod_bl_level, 0666, aod_bl_level_show, aod_bl_level_store);
+	__ATTR(aod_bl_level, 0664, aod_bl_level_show, aod_bl_level_store);
 
 static ssize_t bl_level_show(struct kobject *kobj,
 			     struct kobj_attribute *attr, char *buf)
@@ -135,7 +135,7 @@ static ssize_t bl_level_store(struct kobject *kobj,
 	return count;
 }
 static struct kobj_attribute mi_bl_level_attr =
-	__ATTR(bl_level, 0666, bl_level_show, bl_level_store);
+	__ATTR(bl_level, 0664, bl_level_show, bl_level_store);
 
 static struct attribute *mi_lcm_attrs[] = {
 	&mi_aod_disp_info_attr.attr,
@@ -608,6 +608,8 @@ static int __init mi_lcm_sysfs_late_init(void)
 		mi_lcm_kobj = NULL;
 		return ret;
 	}
+	sysfs_chmod_file(mi_lcm_kobj, "bl_level", 0666);
+	sysfs_chmod_file(mi_lcm_kobj, "aod_bl_level", 0666);
 	pr_info("mi_disp: /sys/lcm ready\n");
 	return 0;
 }
